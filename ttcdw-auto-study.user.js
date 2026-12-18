@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         江西智慧教育平台·教师研修自动打卡连播
 // @namespace    local.ttcdw.jx.auto
-// @version      2.0.0
-// @description  教师研修自动学习助手：先选择课程后点击开始，自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，可暂停与拖动调整大小。
+// @version      2.1.0
+// @description  教师研修自动学习助手：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，可暂停与拖动调整大小。
 // @author       GXXYY
 // @match        https://*.ttcdw.cn/*
 // @match        https://ttcdw.cn/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.0';
+  const SCRIPT_VERSION = '2.1.0';
 
   /* ============================ 可调参数 ============================ */
   const CFG = {
@@ -36,6 +36,7 @@
 
   const STORE = {
     running: 'jxauto_v2_running',
+    pausedHref: 'jxauto_v2_paused_href',
     autoNav: 'jxauto_v2_auto_nav',
     classroomUrl: 'jxauto_v2_classroom_url',
     courseName: 'jxauto_v2_course_name',
@@ -101,7 +102,8 @@
 
   /* ============================ 运行状态 ============================ */
   // running：是否正在自动运行（用户点击面板按钮控制）
-  // 脚本自己发起的页面跳转/刷新会在短时间内写入 autoNav 标记；手动打开或刷新页面时脚本保持暂停
+  // 规则：课程列表页保持暂停并提示先选课；进入视频学习页自动开始运行（当前页手动暂停后不会重复自动启动）
+  // 脚本自己发起的页面跳转/刷新会在短时间内写入 autoNav 标记；手动打开课程列表页时脚本保持暂停
   let running = lsGet(STORE.running) === '1';
   let leaving = false;
   let retryTimer = 0;
@@ -126,15 +128,31 @@
     return !!t && Date.now() - t < 120000;
   }
 
-  if (running) {
-    if (!consumeAutoNav()) {
-      running = false;
-      lsSet(STORE.running, '0');
+  const initPageType = pageType();
+  const pausedHere = lsGet(STORE.pausedHref) === location.href;
+  if (initPageType === 'video' && !pausedHere) {
+    // 进入视频学习页：自动开始运行
+    running = true;
+    lsSet(STORE.running, '1');
+    lsSet(STORE.pausedHref, '');
+    lsSet(STORE.autoNav, '');
+  } else if (initPageType !== 'video') {
+    lsSet(STORE.pausedHref, '');
+    if (running) {
+      if (!consumeAutoNav()) {
+        running = false;
+        lsSet(STORE.running, '0');
+      }
+    } else {
+      lsSet(STORE.autoNav, '');
     }
   } else {
+    // 视频页但当前地址被用户手动暂停：保持暂停
+    running = false;
+    lsSet(STORE.running, '0');
     lsSet(STORE.autoNav, '');
   }
-  lastPathType = pageType();
+  lastPathType = initPageType;
 
   /* ============================ 今日已学时长统计 ============================ */
   let studyDate = todayKey();
@@ -406,12 +424,15 @@
     if (running) {
       running = false;
       lsSet(STORE.running, '0');
+      lsSet(STORE.pausedHref, location.href);
+      lsSet(STORE.autoNav, '');
       renderPanelState();
       log('脚本已暂停');
       return;
     }
     running = true;
     lsSet(STORE.running, '1');
+    lsSet(STORE.pausedHref, '');
     resetRunState();
     renderPanelState();
     log('已开始运行脚本');
@@ -440,9 +461,9 @@
 
   function logPausedHint() {
     if (isVideoPage()) {
-      log('请先选择课程后再开始自动运行脚本：在右侧课程目录点击要学习的课时，然后点击右下角「脚本已暂停」按钮开始');
+      log('脚本已暂停：如需继续自动学习，请点击右下角「脚本已暂停」按钮');
     } else if (isClassroomPage()) {
-      log('请先选择课程后再开始自动运行脚本：点击课程右侧「学习」进入（或直接点击右下角按钮由脚本自动选课）');
+      log('请先选择课程后再开始自动运行脚本：点击课程右侧「学习」进入视频页后会自动开始运行');
     } else {
       log('请先选择课程后再开始自动运行脚本：进入课程页面并选择课程后，点击右下角按钮开始');
     }
@@ -1185,11 +1206,38 @@
 
     log('页面切换 → ' + (newType === 'video' ? '课程学习页' : newType === 'classroom' ? '选课列表页' : '其他页面'));
 
+    if (newType === 'video') {
+      const pausedHereNow = lsGet(STORE.pausedHref) === location.href;
+      if (!pausedHereNow) {
+        const wasRunning = running;
+        running = true;
+        lsSet(STORE.running, '1');
+        lsSet(STORE.pausedHref, '');
+        lsSet(STORE.autoNav, '');
+        resetRunState();
+        renderPanelState();
+        if (!wasRunning) log('已进入视频学习页，脚本自动开始运行');
+        const v = getVideo();
+        if (v) {
+          if (!v.__jxBound) bindVideo(v);
+          tryPlay(v, true);
+        }
+      } else if (running) {
+        running = false;
+        lsSet(STORE.running, '0');
+        renderPanelState();
+      }
+      return;
+    }
+
+    lsSet(STORE.pausedHref, '');
     if (running && !consumeAutoNav()) {
       running = false;
       lsSet(STORE.running, '0');
       renderPanelState();
       log('检测到手动切换页面，脚本已暂停');
+      logPausedHint();
+    } else if (!running && newType === 'classroom') {
       logPausedHint();
     }
   }
@@ -1248,12 +1296,20 @@
     log('研修助手 v' + SCRIPT_VERSION + ' 已加载');
     if (IS_TOP) {
       if (isVideoPage()) {
-        log('已进入课程学习页');
+        if (running) log('已进入视频学习页，脚本自动开始运行');
+        else {
+          log('已进入视频学习页（当前为手动暂停状态）');
+          logPausedHint();
+        }
       } else if (isClassroomPage()) {
         log('已进入课程列表页');
+        if (!running) logPausedHint();
+        else log('脚本处于运行状态，继续自动学习');
+      } else if (!running) {
+        logPausedHint();
+      } else {
+        log('脚本处于运行状态，继续自动学习');
       }
-      if (!running) logPausedHint();
-      else log('脚本处于运行状态，继续自动学习');
     }
     renderPanelState();
     updateClockUI();
