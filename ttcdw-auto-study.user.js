@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         江西智慧教育平台·教师研修自动打卡连播
 // @namespace    local.ttcdw.jx.auto
-// @version      2.5.0
+// @version      2.6
 // @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，跨标签页防重复选课；完整扫描人工智能课/其他通识课/专业课三类全部课程进度，全部100%后自动暂停并提示“所有课程学习完成，已自动暂停脚本”；检测到平台“每日最多6小时”提示后自动暂停并提示“今日学习已满6小时，已自动暂停脚本”；面板当前时间蓝色显示，配合桌面版自动关闭多余标签页、自动缩小到后台并打开悬浮窗、学习完成后15分钟按账号关闭浏览器或程序。
 // @author       GXXYY
 // @match        https://*.ttcdw.cn/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.5.0';
+  const SCRIPT_VERSION = '2.6';
 
   /* ============================ 可调参数 ============================ */
   const CFG = {
@@ -274,7 +274,7 @@
     panel.titleEl.classList.toggle('off', !running);
     panel.runBtn.classList.toggle('running', running);
     panel.runBtn.classList.toggle('paused', !running);
-    panel.runBtn.textContent = running ? '正在运行脚本' : '脚本已暂停';
+    panel.runBtn.textContent = running ? '脚本正在运行' : '脚本已暂停';
     updateStudyUI();
   }
 
@@ -294,7 +294,7 @@
   function updateClockUI() {
     if (!panel) return;
     const d = new Date();
-    const s = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    const s = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
     if (s !== panel.lastClock) {
       panel.lastClock = s;
       panel.clockEl.textContent = s;
@@ -383,22 +383,22 @@
         .title.on{color:#4ade80}
         .title.off{color:#f87171}
         .clock{flex:1 1 auto;min-width:0;text-align:center;font-size:13px;color:#60a5fa;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-        .fold{flex:0 0 auto;background:#2563eb;color:#fff;border:1px solid #60a5fa;border-radius:7px;padding:2px 11px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.65;white-space:nowrap;box-shadow:0 2px 8px rgba(37,99,235,.45)}
+        .fold{flex:0 0 auto;min-width:42px;text-align:center;background:#2563eb;color:#fff;border:1px solid #60a5fa;border-radius:7px;padding:2px 7px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.65;white-space:nowrap;box-shadow:0 2px 8px rgba(37,99,235,.45)}
         .fold:hover{background:#1d4ed8}
         .fold:active{transform:translateY(1px)}
         .courseBox{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;margin:8px 10px 0;padding:8px 9px;background:rgba(30,41,59,.62);border:1px solid rgba(148,163,184,.16);border-radius:8px}
         .courseRow{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden}
-        .tag{flex:0 0 auto;font-size:13px;line-height:19px;padding:0 5px;border-radius:4px;color:#7dd3fc;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3)}
-        .lessonRow .tag{color:#c4b5fd;background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.3)}
-        .val{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e8f0;font-size:14px}
-        .lessonRow .val{color:#dbeafe}
-        .logs{flex:1 1 auto;min-height:80px;overflow-y:auto;margin:8px 10px 0;padding:7px 9px;background:rgba(2,6,23,.62);border:1px solid rgba(148,163,184,.14);border-radius:8px;font-size:14px;line-height:1.6;color:#cbd5e1;scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.6) transparent}
+        .tag{flex:0 0 auto;font-size:13px;line-height:19px;padding:0 5px;border-radius:4px;color:#ffffff;background:#2563eb;border:1px solid #3b82f6}
+        .lessonRow .tag{color:#ffffff;background:#2563eb;border-color:#3b82f6}
+        .val{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffffff;font-size:14px}
+        .lessonRow .val{color:#ffffff}
+        .logs{flex:1 1 auto;min-height:80px;overflow-y:auto;margin:8px 10px 0;padding:7px 9px;background:rgba(2,6,23,.62);border:1px solid rgba(148,163,184,.14);border-radius:8px;font-size:14px;line-height:1.6;color:#ffffff;scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.6) transparent}
         .logs::-webkit-scrollbar{width:6px}
         .logs::-webkit-scrollbar-thumb{background:rgba(100,116,139,.6);border-radius:3px}
         .line{white-space:pre-wrap;word-break:break-all}
-        .time{color:#64748b}
+        .time{color:#ffffff}
         .foot{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:8px 10px;background:rgba(2,6,23,.45);border-top:1px solid rgba(148,163,184,.15)}
-        .study{flex:1 1 auto;min-width:0;font-size:14px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+        .study{flex:1 1 auto;min-width:0;font-size:14px;color:#4ade80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
         .study.warn{color:#fbbf24}
         .runBtn{flex:0 0 auto;border-radius:8px;padding:5px 11px;font-size:14px;font-weight:700;white-space:nowrap;line-height:1.5;cursor:pointer;border:1px solid transparent;transition:filter .15s}
         .runBtn:hover{filter:brightness(1.15)}
@@ -415,7 +415,7 @@
         <div class="head">
           <span class="title off" id="title">研修助手</span>
           <span class="clock" id="clock"></span>
-          <button class="fold" id="fold">收起 ▴</button>
+          <button class="fold" id="fold">收起</button>
         </div>
         <div class="courseBox">
           <div class="courseRow"><span class="tag">当前课程</span><span class="val" id="courseVal">—</span></div>
@@ -447,7 +447,7 @@
     let collapsed = lsGet(STORE.panelCollapsed) === '1';
     function applyCollapse() {
       box.classList.toggle('collapsed', collapsed);
-      foldBtn.textContent = collapsed ? '展开 ▾' : '收起 ▴';
+      foldBtn.textContent = collapsed ? '展开' : '收起';
       foldBtn.title = collapsed ? '展开面板' : '收起面板';
     }
     applyCollapse();
