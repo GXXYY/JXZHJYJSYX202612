@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         江西智慧教育平台·教师研修自动打卡连播
 // @namespace    local.ttcdw.jx.auto
-// @version      2.1.0
-// @description  教师研修自动学习助手：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，可暂停与拖动调整大小。
+// @version      2.2.0
+// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，支持弹窗新标签页自动恢复面板，可暂停与拖动调整大小。
 // @author       GXXYY
 // @match        https://*.ttcdw.cn/*
 // @match        https://ttcdw.cn/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.1.0';
+  const SCRIPT_VERSION = '2.2.0';
 
   /* ============================ 可调参数 ============================ */
   const CFG = {
@@ -278,10 +278,10 @@
   function initPanelResize(box, grip) {
     try {
       const s = JSON.parse(lsGet(STORE.panelSize) || 'null');
-      if (s && s.w >= 300 && s.h >= 360) {
-        const maxW = Math.max(300, window.innerWidth - 32);
-        const maxH = Math.max(360, window.innerHeight - 32);
-        applyPanelSize(box, Math.min(Math.max(300, s.w), maxW), Math.min(Math.max(360, s.h), maxH));
+      if (s && s.w >= 330 && s.h >= 400) {
+        const maxW = Math.max(330, window.innerWidth - 32);
+        const maxH = Math.max(400, window.innerHeight - 32);
+        applyPanelSize(box, Math.min(Math.max(330, s.w), maxW), Math.min(Math.max(400, s.h), maxH));
       }
     } catch (e) {}
 
@@ -289,10 +289,10 @@
 
     const onMove = (e) => {
       if (!drag) return;
-      const maxW = Math.max(320, window.innerWidth - 32);
-      const maxH = Math.max(380, window.innerHeight - 32);
-      const w = Math.min(maxW, Math.max(300, drag.w - (e.clientX - drag.sx)));
-      const h = Math.min(maxH, Math.max(360, drag.h - (e.clientY - drag.sy)));
+      const maxW = Math.max(350, window.innerWidth - 32);
+      const maxH = Math.max(420, window.innerHeight - 32);
+      const w = Math.min(maxW, Math.max(330, drag.w - (e.clientX - drag.sx)));
+      const h = Math.min(maxH, Math.max(400, drag.h - (e.clientY - drag.sy)));
       applyPanelSize(box, Math.round(w), Math.round(h));
     };
     const onEnd = (e) => {
@@ -325,41 +325,41 @@
     if (!IS_TOP || document.getElementById('jxauto-panel-host')) return;
     const host = document.createElement('div');
     host.id = 'jxauto-panel-host';
-    host.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483646;';
+    host.style.cssText = 'position:fixed !important;right:18px !important;bottom:18px !important;z-index:2147483647 !important;display:block !important;visibility:visible !important;';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `
       <style>
-        .box{position:relative;display:flex;flex-direction:column;width:368px;height:440px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);background:rgba(15,23,42,.94);color:#e2e8f0;border:1px solid rgba(148,163,184,.28);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.42);overflow:hidden;font:12.5px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;box-sizing:border-box}
+        .box{position:relative;display:flex;flex-direction:column;width:390px;height:470px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);background:rgba(15,23,42,.94);color:#e2e8f0;border:1px solid rgba(148,163,184,.28);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.42);overflow:hidden;font:14px/1.55 "KaiTi","楷体","STKaiti","Microsoft YaHei","PingFang SC",system-ui,sans-serif;box-sizing:border-box}
         .box *{box-sizing:border-box}
-        .head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 21px;background:linear-gradient(180deg,rgba(30,41,59,.96),rgba(15,23,42,.88));border-bottom:1px solid rgba(148,163,184,.15);user-select:none}
-        .title{flex:0 0 auto;font-weight:700;font-size:14px;letter-spacing:.4px;white-space:nowrap;transition:color .2s}
+        .head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 10px 9px 21px;background:linear-gradient(180deg,rgba(30,41,59,.96),rgba(15,23,42,.88));border-bottom:1px solid rgba(148,163,184,.15);user-select:none}
+        .title{flex:0 0 auto;font-weight:700;font-size:16px;letter-spacing:.4px;white-space:nowrap;transition:color .2s}
         .title.on{color:#4ade80}
         .title.off{color:#f87171}
-        .clock{flex:1 1 auto;min-width:0;text-align:center;font-size:11.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-        .fold{flex:0 0 auto;background:#2563eb;color:#fff;border:1px solid #60a5fa;border-radius:7px;padding:2px 11px;font-size:12px;font-weight:700;cursor:pointer;line-height:1.65;white-space:nowrap;box-shadow:0 2px 8px rgba(37,99,235,.45)}
+        .clock{flex:1 1 auto;min-width:0;text-align:center;font-size:13px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+        .fold{flex:0 0 auto;background:#2563eb;color:#fff;border:1px solid #60a5fa;border-radius:7px;padding:2px 11px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.65;white-space:nowrap;box-shadow:0 2px 8px rgba(37,99,235,.45)}
         .fold:hover{background:#1d4ed8}
         .fold:active{transform:translateY(1px)}
-        .courseBox{flex:0 0 auto;display:flex;flex-direction:column;gap:3px;margin:8px 10px 0;padding:7px 9px;background:rgba(30,41,59,.62);border:1px solid rgba(148,163,184,.16);border-radius:8px}
+        .courseBox{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;margin:8px 10px 0;padding:8px 9px;background:rgba(30,41,59,.62);border:1px solid rgba(148,163,184,.16);border-radius:8px}
         .courseRow{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden}
-        .tag{flex:0 0 auto;font-size:11px;line-height:17px;padding:0 5px;border-radius:4px;color:#7dd3fc;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3)}
+        .tag{flex:0 0 auto;font-size:13px;line-height:19px;padding:0 5px;border-radius:4px;color:#7dd3fc;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3)}
         .lessonRow .tag{color:#c4b5fd;background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.3)}
-        .val{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e8f0;font-size:12.5px}
+        .val{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e8f0;font-size:14px}
         .lessonRow .val{color:#dbeafe}
-        .logs{flex:1 1 auto;min-height:80px;overflow-y:auto;margin:8px 10px 0;padding:6px 8px;background:rgba(2,6,23,.62);border:1px solid rgba(148,163,184,.14);border-radius:8px;font-size:12px;line-height:1.65;color:#cbd5e1;scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.6) transparent}
+        .logs{flex:1 1 auto;min-height:80px;overflow-y:auto;margin:8px 10px 0;padding:7px 9px;background:rgba(2,6,23,.62);border:1px solid rgba(148,163,184,.14);border-radius:8px;font-size:14px;line-height:1.6;color:#cbd5e1;scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.6) transparent}
         .logs::-webkit-scrollbar{width:6px}
         .logs::-webkit-scrollbar-thumb{background:rgba(100,116,139,.6);border-radius:3px}
         .line{white-space:pre-wrap;word-break:break-all}
         .time{color:#64748b}
         .foot{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:8px 10px;background:rgba(2,6,23,.45);border-top:1px solid rgba(148,163,184,.15)}
-        .study{flex:1 1 auto;min-width:0;font-size:12px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+        .study{flex:1 1 auto;min-width:0;font-size:14px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
         .study.warn{color:#fbbf24}
-        .runBtn{flex:0 0 auto;border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:700;white-space:nowrap;line-height:1.5;cursor:pointer;border:1px solid transparent;transition:filter .15s}
+        .runBtn{flex:0 0 auto;border-radius:8px;padding:5px 11px;font-size:14px;font-weight:700;white-space:nowrap;line-height:1.5;cursor:pointer;border:1px solid transparent;transition:filter .15s}
         .runBtn:hover{filter:brightness(1.15)}
         .runBtn.running{color:#4ade80;background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.5)}
         .runBtn.paused{color:#f87171;background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.5)}
         .resize{position:absolute;left:0;top:0;width:18px;height:18px;cursor:nwse-resize;z-index:5;opacity:.8;background:linear-gradient(135deg,transparent 0 42%,rgba(148,163,184,.65) 42% 52%,transparent 52% 64%,rgba(148,163,184,.65) 64% 74%,transparent 74%)}
         .resize:hover{opacity:1}
-        .box.collapsed{width:auto !important;height:auto !important;min-width:250px}
+        .box.collapsed{width:auto !important;height:auto !important;min-width:270px}
         .box.collapsed .courseBox,.box.collapsed .logs,.box.collapsed .foot,.box.collapsed .resize{display:none}
         .box.collapsed .head{border-bottom:0}
       </style>
@@ -414,7 +414,7 @@
     panel.runBtn.addEventListener('click', onRunBtnClick);
 
     initPanelResize(box, shadow.getElementById('resize'));
-    (document.body || document.documentElement).appendChild(host);
+    (document.documentElement || document.body).appendChild(host);
     renderPanelState();
     renderLogs();
     updateClockUI();
@@ -1253,6 +1253,15 @@
         studyDate = dk;
         studySeconds = parseFloat(lsGet(STORE.studyPrefix + dk) || '0') || 0;
         studyDirty = false;
+      }
+
+      if (IS_TOP && !document.getElementById('jxauto-panel-host')) {
+        panel = null;
+        createPanel();
+        renderPanelState();
+        renderLogs();
+        updateClockUI();
+        updateCourseUI();
       }
 
       bindCurrentVideo();
