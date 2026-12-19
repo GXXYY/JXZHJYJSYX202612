@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         江西智慧教育平台·教师研修自动打卡连播
 // @namespace    local.ttcdw.jx.auto
-// @version      2.4.0
-// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长（时间蓝色显示），检测到平台“每日最多6小时”提示后自动暂停脚本并记录“今日学习已满6小时”，支持弹窗新标签页自动恢复面板，配合桌面版自动关闭前面多余标签页、自动缩小到后台并打开悬浮窗、满6小时后15分钟自动关闭程序。
+// @version      2.5.0
+// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，跨标签页防重复选课；完整扫描人工智能课/其他通识课/专业课三类全部课程进度，全部100%后自动暂停并提示“所有课程学习完成，已自动暂停脚本”；检测到平台“每日最多6小时”提示后自动暂停并提示“今日学习已满6小时，已自动暂停脚本”；面板当前时间蓝色显示，配合桌面版自动关闭多余标签页、自动缩小到后台并打开悬浮窗、学习完成后15分钟按账号关闭浏览器或程序。
 // @author       GXXYY
 // @match        https://*.ttcdw.cn/*
 // @match        https://ttcdw.cn/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.4.0';
+  const SCRIPT_VERSION = '2.5.0';
 
   /* ============================ 可调参数 ============================ */
   const CFG = {
@@ -46,9 +46,13 @@
     panelCollapsed: 'jxauto_v2_panel_collapsed',
     studyPrefix: 'jxauto_v2_study_',
     dailyLimitDate: 'jxauto_v2_daily_limit_date',
+    allDoneDate: 'jxauto_v2_all_done_date',
+    videoActive: 'jxauto_v2_video_active',
+    classroomLeader: 'jxauto_v2_classroom_leader',
   };
   const CATS = ['人工智能课', '其他通识课', '专业课'];
   const IS_TOP = window.top === window.self;
+  const TAB_ID = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 
   /* ============================ 基础工具 ============================ */
   const txt = (el) => ((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
@@ -101,6 +105,40 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
 
+  /* ============================ 跨标签页协调 ============================ */
+  // 视频页持续写入“正在播放”心跳；课程列表页看到心跳后不再重复点「学习」
+  let lastLeaseWriteAt = 0;
+  function writeVideoLease() {
+    if (!IS_TOP || !isVideoPage()) return;
+    const now = Date.now();
+    if (now - lastLeaseWriteAt < 700) return;
+    lastLeaseWriteAt = now;
+    lsSet(STORE.videoActive, JSON.stringify({
+      href: location.href, at: now, running: running, tab: TAB_ID,
+    }));
+  }
+  function readVideoLease() {
+    try {
+      const o = JSON.parse(lsGet(STORE.videoActive) || 'null');
+      if (!o || !o.at) return null;
+      if (Date.now() - o.at > 6500) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function clearVideoLease() { lsSet(STORE.videoActive, ''); }
+
+  // 同一时间只允许一个可见的课程列表页执行选课，避免多个课程页重复点课
+  function isClassroomLeader() {
+    const now = Date.now();
+    let o = null;
+    try { o = JSON.parse(lsGet(STORE.classroomLeader) || 'null'); } catch (e) {}
+    if (!o || !o.id || o.id === TAB_ID || now - (o.at || 0) > 4500) {
+      lsSet(STORE.classroomLeader, JSON.stringify({ id: TAB_ID, at: now }));
+      return true;
+    }
+    return false;
+  }
+
   /* ============================ 运行状态 ============================ */
   // running：是否正在自动运行（用户点击面板按钮控制）
   // 规则：课程列表页保持暂停并提示先选课；进入视频学习页自动开始运行（当前页手动暂停后不会重复自动启动）
@@ -132,14 +170,15 @@
   const initPageType = pageType();
   const pausedHere = lsGet(STORE.pausedHref) === location.href;
   const limitToday = lsGet(STORE.dailyLimitDate) === todayKey();
-  if (initPageType === 'video' && !pausedHere && !limitToday) {
+  const allDoneToday = lsGet(STORE.allDoneDate) === todayKey();
+  if (initPageType === 'video' && !pausedHere && !limitToday && !allDoneToday) {
     // 进入视频学习页：自动开始运行
     running = true;
     lsSet(STORE.running, '1');
     lsSet(STORE.pausedHref, '');
     lsSet(STORE.autoNav, '');
-  } else if (initPageType === 'video' && limitToday) {
-    // 今日已达到平台 6 小时上限：刷新/跳转后保持暂停
+  } else if (initPageType === 'video' && (limitToday || allDoneToday)) {
+    // 今日已达到 6 小时上限或全部课程已完成：刷新/跳转后保持暂停
     running = false;
     lsSet(STORE.running, '0');
     lsSet(STORE.pausedHref, location.href);
@@ -441,6 +480,10 @@
     running = true;
     lsSet(STORE.running, '1');
     lsSet(STORE.pausedHref, '');
+    try {
+      const host = document.getElementById('jxauto-panel-host');
+      if (host) host.removeAttribute('data-all-done');
+    } catch (e) {}
     resetRunState();
     renderPanelState();
     log('已开始运行脚本');
@@ -593,6 +636,7 @@
     const host = document.getElementById('jxauto-panel-host');
     if (host) { try { host.setAttribute('data-daily-limit', '1'); } catch (e) {} }
     lsSet(STORE.dailyLimitDate, todayKey());
+    clearVideoLease();
     running = false;
     lsSet(STORE.running, '0');
     lsSet(STORE.pausedHref, location.href);
@@ -609,9 +653,44 @@
     renderPanelState();
     if (!dailyLimitLogged || wasRunning) {
       dailyLimitLogged = true;
-      log('今日学习已满6小时');
+      log('今日学习已满6小时，已自动暂停脚本');
     }
     return true;
+  }
+
+  let allDonePaused = false;
+  let allDoneLogged = false;
+
+  function markAllDoneHost() {
+    const host = document.getElementById('jxauto-panel-host');
+    if (host) { try { host.setAttribute('data-all-done', '1'); } catch (e) {} }
+  }
+
+  // 三类课程全部扫描完成且全部 100%：暂停脚本并提示一次
+  function pauseForAllCoursesDone() {
+    const wasRunning = running;
+    if (allDonePaused && !wasRunning) return;
+    lsSet(STORE.allDoneDate, todayKey());
+    markAllDoneHost();
+    clearVideoLease();
+    running = false;
+    lsSet(STORE.running, '0');
+    lsSet(STORE.pausedHref, location.href);
+    lsSet(STORE.autoNav, '');
+    clock.phase = '';
+    clock.active = false;
+    clock.tries = 0;
+    clock.missingSince = 0;
+    try {
+      const v = getVideo();
+      if (v && !v.paused) v.pause();
+    } catch (e) {}
+    allDonePaused = true;
+    renderPanelState();
+    if (!allDoneLogged || wasRunning) {
+      allDoneLogged = true;
+      log('所有课程学习完成，已自动暂停脚本');
+    }
   }
 
   function handleClock() {
@@ -952,6 +1031,8 @@
     const name = getCourseTitle();
     if (name && name !== '—') lsSet(STORE.doneCourse, JSON.stringify({ name: name, at: Date.now() }));
     log('整门课程已学完' + (name && name !== '—' ? '：' + name : '') + ' → 返回选课页');
+    clearVideoLease();
+    lsSet(STORE.classroomLeader, '');
     const url = lsGet(STORE.classroomUrl) || '';
     let ok = false;
     try { ok = !!url && new URL(url).pathname.indexOf('/p/uc/myClassroom/') === 0; } catch (e) {}
@@ -1139,6 +1220,9 @@
       const bg = cs.backgroundColor || '';
       const m = bg.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
       if (m && (+m[3] > 140) && (+m[3] - +m[1] > 50)) return true;
+      const col = cs.color || '';
+      const cm = col.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+      if (cm && (+cm[3] > 140) && (+cm[3] - +cm[1] > 50)) return true;
       if (cs.backgroundImage && cs.backgroundImage.indexOf('gradient') >= 0 && /(primary|active|selected)/i.test(cls)) return true;
     }
     return false;
@@ -1147,11 +1231,28 @@
   function freshClassState() {
     return {
       clickedAt: 0, clickedName: '', clickedCount: 0,
-      nextPageAt: 0, tabAt: 0, triedTabs: {},
-      waitStart: 0, warned: false, allDoneLogged: false,
+      nextPageAt: 0, tabAt: 0, waitStart: 0, warned: false,
+      clearedCats: {}, activeLabel: '', pendingTab: '', pendingSince: 0,
+      pendingSig: '', pendingTries: 0, tabWarned: false, missingWarned: false,
+      leaseLogged: false,
     };
   }
   let classState = freshClassState();
+
+  function rowsSignature(rows) {
+    try {
+      return rows.map((r) => rowName(r) + ':' + rowProgress(r)).join('|').slice(0, 2000);
+    } catch (e) { return ''; }
+  }
+
+  function startTabSwitch(target, now, sig) {
+    classState.pendingTab = target.label;
+    classState.pendingSince = now;
+    classState.pendingTries = 1;
+    classState.pendingSig = sig || '';
+    classState.tabAt = now;
+    humanClick(target.el);
+  }
 
   function classroomTick() {
     if (!IS_TOP || !running || !isClassroomPage()) return;
@@ -1160,6 +1261,20 @@
 
     const here = location.href.split('#')[0];
     if (lsGet(STORE.classroomUrl) !== here) lsSet(STORE.classroomUrl, here);
+
+    // 多个课程列表标签页时只让一个可见页执行选课
+    if (!isClassroomLeader()) return;
+
+    // 视频页正在运行/正在加载：课程列表页停止重复选课（跨标签页解决反复点课）
+    const lease = readVideoLease();
+    if (lease && lease.running && lease.href !== location.href) {
+      if (!lease.pending && !classState.leaseLogged) {
+        classState.leaseLogged = true;
+        log('检测到视频页正在播放，选课页暂停重复选课');
+      }
+      return;
+    }
+    classState.leaseLogged = false;
 
     const rows = $$('.el-table__row').filter(isVisible);
     if (!rows.length) {
@@ -1171,9 +1286,66 @@
     classState.waitStart = 0;
     classState.warned = false;
 
+    // 表格/分页加载中先等待，避免把旧数据误判成已完成
+    try {
+      if ($$('.el-loading-mask, .el-loading-spinner').some(isVisible)) return;
+    } catch (e) {}
+
     const now = Date.now();
-    if (now - classState.clickedAt < 5000) return;
+    const tabs = getMainTabs();
+    const sig = rowsSignature(rows);
+
+    // 等待分类切换后的数据刷新，确认切换成功后才继续扫描
+    if (classState.pendingTab) {
+      if (now - classState.pendingSince < 3500) return;
+      const target = tabs.find((t) => t.label === classState.pendingTab);
+      const activeNow = tabs.find((t) => tabActive(t.el));
+      const confirmed = (activeNow && activeNow.label === classState.pendingTab)
+        || (target && tabActive(target.el))
+        || (classState.pendingSig !== '' && sig !== classState.pendingSig);
+      if (!confirmed) {
+        if (classState.pendingTries < 3 && target) {
+          classState.pendingTries++;
+          classState.pendingSince = now;
+          classState.pendingSig = sig;
+          humanClick(target.el);
+          return;
+        }
+        if (!classState.tabWarned) {
+          classState.tabWarned = true;
+          log('⚠ 分类标签切换未生效，暂不判定全部课程完成');
+        }
+        classState.pendingTab = '';
+        classState.pendingTries = 0;
+        if (activeNow) classState.activeLabel = activeNow.label;
+        return;
+      }
+      classState.activeLabel = classState.pendingTab;
+      delete classState.clearedCats[classState.pendingTab];
+      classState.pendingTab = '';
+      classState.pendingTries = 0;
+      classState.tabWarned = false;
+      classState.waitStart = 0;
+    }
+
+    const activeNow = tabs.find((t) => tabActive(t.el));
+    if (activeNow) {
+      if (classState.activeLabel !== activeNow.label) {
+        classState.activeLabel = activeNow.label;
+        classState.waitStart = 0;
+      }
+    } else if (!classState.activeLabel) {
+      // 无法从样式判断当前分类时，先点第一个分类标签，确保知道正在扫描哪一个分类
+      if (tabs.length) {
+        log('确认当前分类：' + tabs[0].label);
+        startTabSwitch(tabs[0], now, sig);
+      }
+      return;
+    }
+
+    if (now - classState.clickedAt < 12000) return;
     if (now - classState.nextPageAt < 4000) return;
+    if (now - classState.tabAt < 3500) return;
 
     let doneInfo = null;
     try { doneInfo = JSON.parse(lsGet(STORE.doneCourse) || 'null'); } catch (e) {}
@@ -1202,9 +1374,14 @@
       }
 
       classState.clickedAt = now;
-      classState.triedTabs = {};
-      classState.allDoneLogged = false;
+      classState.clearedCats = {};
+      classState.missingWarned = false;
+      classState.leaseLogged = false;
       lsSet(STORE.courseName, name);
+      // 先写入短暂的“选课锁”，防止新视频标签页加载完成前本页再次点课
+      lsSet(STORE.videoActive, JSON.stringify({
+        href: 'pending:' + name, at: now, running: true, pending: true, tab: TAB_ID,
+      }));
       log('选课：' + name + '（进度 ' + pct + '%）→ 点击「学习」');
       markAutoNav();
       humanClick(btn);
@@ -1216,36 +1393,38 @@
       isVisible(b) && !b.disabled && !b.classList.contains('is-disabled')
     );
     if (nextBtn) {
+      if (classState.activeLabel) delete classState.clearedCats[classState.activeLabel];
       classState.nextPageAt = now;
       log('本页没有未完成课程 → 翻到下一页');
       humanClick(nextBtn);
       return;
     }
 
-    // 3) 当前分类都看完了 → 切换到下一个主分类（人工智能课 / 其他通识课 / 专业课）
-    if (CFG.AUTO_NEXT_COURSE) {
-      const tabs = getMainTabs();
-      const active = tabs.find((t) => tabActive(t.el));
-      if (tabs.length > 1 && active) {
-        classState.triedTabs[active.label] = now;
-        const freshTried = (label) => classState.triedTabs[label] && now - classState.triedTabs[label] < 5 * 60 * 1000;
-        const remaining = tabs.filter((t) => t.label !== active.label && !freshTried(t.label));
-        if (remaining.length) {
-          if (now - classState.tabAt > 3500) {
-            const target = remaining[0];
-            classState.tabAt = now;
-            classState.triedTabs[target.label] = now;
-            log('「' + active.label + '」暂无未完成课程 → 切换到「' + target.label + '」');
-            humanClick(target.el);
-          }
-          return;
-        }
-        if (!classState.allDoneLogged) {
-          classState.allDoneLogged = true;
-          log('🎉 三类课程都已学完 / 暂无未完成课程');
-        }
-        return;
+    // 3) 当前分类所有页都没有未完成课程 → 标记该分类已全部 100%
+    if (!classState.activeLabel || !CFG.AUTO_NEXT_COURSE) return;
+    classState.clearedCats[classState.activeLabel] = true;
+
+    // 必须确认三个分类标签都存在、且每个分类都扫描完最后一页，才判定全部课程完成
+    const labels = new Set(tabs.map((t) => t.label));
+    const missing = CATS.filter((c) => !labels.has(c));
+    if (missing.length) {
+      if (!classState.missingWarned) {
+        classState.missingWarned = true;
+        log('⚠ 未找到全部分类标签（' + missing.join('、') + '），暂不判定全部课程完成');
       }
+      return;
+    }
+    const remaining = tabs.filter((t) => !classState.clearedCats[t.label]);
+    if (remaining.length) {
+      if (now - classState.tabAt > 3500) {
+        const target = remaining[0];
+        log('「' + classState.activeLabel + '」暂无未完成课程 → 切换到「' + target.label + '」');
+        startTabSwitch(target, now, sig);
+      }
+      return;
+    }
+    if (CATS.every((c) => classState.clearedCats[c])) {
+      pauseForAllCoursesDone();
     }
   }
 
@@ -1271,13 +1450,15 @@
     const typeChanged = newType !== lastPathType;
     lastPathType = newType;
     if (!typeChanged) return;
+    if (newType !== 'video') clearVideoLease();
 
     log('页面切换 → ' + (newType === 'video' ? '课程学习页' : newType === 'classroom' ? '选课列表页' : '其他页面'));
 
     if (newType === 'video') {
       const pausedHereNow = lsGet(STORE.pausedHref) === location.href;
       const limitTodayNow = lsGet(STORE.dailyLimitDate) === todayKey();
-      if (!pausedHereNow && !limitTodayNow) {
+      const allDoneTodayNow = lsGet(STORE.allDoneDate) === todayKey();
+      if (!pausedHereNow && !limitTodayNow && !allDoneTodayNow) {
         const wasRunning = running;
         running = true;
         lsSet(STORE.running, '1');
@@ -1340,6 +1521,19 @@
         updateCourseUI();
       }
 
+      // 课程列表页与视频页同步运行状态，避免视频页已暂停而旧列表页仍自动选课
+      if (IS_TOP && isClassroomPage()) {
+        const storedRunning = lsGet(STORE.running) === '1';
+        if (storedRunning !== running) {
+          running = storedRunning;
+          if (running) resetRunState();
+          renderPanelState();
+        }
+        if (lsGet(STORE.allDoneDate) === todayKey()) markAllDoneHost();
+      }
+
+      if (isVideoPage()) writeVideoLease();
+
       if (checkDailyLimit()) return;
       handleClock();
       if (!running) return;
@@ -1374,6 +1568,7 @@
 
   function init() {
     if (IS_TOP) createPanel();
+    if (IS_TOP && isClassroomPage() && lsGet(STORE.allDoneDate) === todayKey()) markAllDoneHost();
     log('研修助手 v' + SCRIPT_VERSION + ' 已加载');
     if (IS_TOP) {
       if (isVideoPage()) {
