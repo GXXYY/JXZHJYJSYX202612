@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         江西智慧教育平台·教师研修自动打卡连播
 // @namespace    local.ttcdw.jx.auto
-// @version      2.2.0
-// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，支持弹窗新标签页自动恢复面板，可暂停与拖动调整大小。
+// @version      2.3.0
+// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，支持弹窗新标签页自动恢复面板，配合桌面版自动关闭前面多余标签页（仅保留课程和视频页），可暂停与拖动调整大小。
 // @author       GXXYY
 // @match        https://*.ttcdw.cn/*
 // @match        https://ttcdw.cn/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.2.0';
+  const SCRIPT_VERSION = '2.3.0';
 
   /* ============================ 可调参数 ============================ */
   const CFG = {
@@ -1216,7 +1216,7 @@
         lsSet(STORE.autoNav, '');
         resetRunState();
         renderPanelState();
-        if (!wasRunning) log('已进入视频学习页，脚本自动开始运行');
+        if (!wasRunning) log('已进入视频学习页，脚本自动开始运行（桌面版会自动关闭多余标签页）');
         const v = getVideo();
         if (v) {
           if (!v.__jxBound) bindVideo(v);
@@ -1305,7 +1305,7 @@
     log('研修助手 v' + SCRIPT_VERSION + ' 已加载');
     if (IS_TOP) {
       if (isVideoPage()) {
-        if (running) log('已进入视频学习页，脚本自动开始运行');
+        if (running) log('已进入视频学习页，脚本自动开始运行（桌面版会自动关闭多余标签页）');
         else {
           log('已进入视频学习页（当前为手动暂停状态）');
           logPausedHint();
