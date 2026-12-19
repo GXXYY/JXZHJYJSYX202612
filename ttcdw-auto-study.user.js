@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         江西智慧教育平台·教师研修自动打卡连播
 // @namespace    local.ttcdw.jx.auto
-// @version      2.3.0
-// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长，支持弹窗新标签页自动恢复面板，配合桌面版自动关闭前面多余标签页（仅保留课程和视频页），可暂停与拖动调整大小。
+// @version      2.4.0
+// @description  教师研修自动学习助手（楷体面板）：课程列表页先选课，进入视频学习页自动开始运行；自动处理随机打卡（完成打卡→继续学习）、自动播下一节、学完自动切换下一门课程与分类，面板显示课程/课时/今日已学时长（时间蓝色显示），检测到平台“每日最多6小时”提示后自动暂停脚本并记录“今日学习已满6小时”，支持弹窗新标签页自动恢复面板，配合桌面版自动关闭前面多余标签页、自动缩小到后台并打开悬浮窗、满6小时后15分钟自动关闭程序。
 // @author       GXXYY
 // @match        https://*.ttcdw.cn/*
 // @match        https://ttcdw.cn/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.3.0';
+  const SCRIPT_VERSION = '2.4.0';
 
   /* ============================ 可调参数 ============================ */
   const CFG = {
@@ -45,6 +45,7 @@
     panelSize: 'jxauto_v2_panel_size',
     panelCollapsed: 'jxauto_v2_panel_collapsed',
     studyPrefix: 'jxauto_v2_study_',
+    dailyLimitDate: 'jxauto_v2_daily_limit_date',
   };
   const CATS = ['人工智能课', '其他通识课', '专业课'];
   const IS_TOP = window.top === window.self;
@@ -130,11 +131,18 @@
 
   const initPageType = pageType();
   const pausedHere = lsGet(STORE.pausedHref) === location.href;
-  if (initPageType === 'video' && !pausedHere) {
+  const limitToday = lsGet(STORE.dailyLimitDate) === todayKey();
+  if (initPageType === 'video' && !pausedHere && !limitToday) {
     // 进入视频学习页：自动开始运行
     running = true;
     lsSet(STORE.running, '1');
     lsSet(STORE.pausedHref, '');
+    lsSet(STORE.autoNav, '');
+  } else if (initPageType === 'video' && limitToday) {
+    // 今日已达到平台 6 小时上限：刷新/跳转后保持暂停
+    running = false;
+    lsSet(STORE.running, '0');
+    lsSet(STORE.pausedHref, location.href);
     lsSet(STORE.autoNav, '');
   } else if (initPageType !== 'video') {
     lsSet(STORE.pausedHref, '');
@@ -335,7 +343,7 @@
         .title{flex:0 0 auto;font-weight:700;font-size:16px;letter-spacing:.4px;white-space:nowrap;transition:color .2s}
         .title.on{color:#4ade80}
         .title.off{color:#f87171}
-        .clock{flex:1 1 auto;min-width:0;text-align:center;font-size:13px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+        .clock{flex:1 1 auto;min-width:0;text-align:center;font-size:13px;color:#60a5fa;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
         .fold{flex:0 0 auto;background:#2563eb;color:#fff;border:1px solid #60a5fa;border-radius:7px;padding:2px 11px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.65;white-space:nowrap;box-shadow:0 2px 8px rgba(37,99,235,.45)}
         .fold:hover{background:#1d4ed8}
         .fold:active{transform:translateY(1px)}
@@ -544,6 +552,66 @@
       } catch (e) {}
     }
     return out;
+  }
+
+  let dailyLimitPaused = false;
+  let dailyLimitLogged = false;
+
+  function findDailyLimitPrompt() {
+    try {
+      const raw = (document.body && document.body.textContent) || '';
+      if (raw.indexOf('6小时') < 0 && raw.indexOf('6 小时') < 0) return false;
+      const rt = norm(raw);
+      if (!/每日最多6小时|累计学习6小时|今日学习已满6小时|休息一下明天继续/.test(rt)) return false;
+      const limitRe = /每日最多6小时|累计学习6小时|今日学习已满6小时|休息一下明天继续/;
+      const check = (el) => {
+        if (!el) return false;
+        try { if (el.closest && el.closest('#jxauto-panel-host')) return false; } catch (e) {}
+        const t = norm(txt(el));
+        if (!t || t.length > 260 || !limitRe.test(t)) return false;
+        return isVisible(el);
+      };
+      const modalSels = DIALOG_SEL + ', [class*="dialog"], [class*="modal"], [class*="popup"], [class*="layer"], [class*="message-box"], [class*="overlay"]';
+      for (const el of $$(modalSels)) {
+        if (check(el)) return true;
+      }
+      for (const el of $$('div, section, p, span, li, h1, h2, h3, h4')) {
+        const t = norm(txt(el));
+        if (!t || t.length < 10 || t.length > 160 || !limitRe.test(t)) continue;
+        if (check(el)) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  // 检测到平台“每日最多6小时”提示：暂停脚本和视频，并在日志提示一次
+  function checkDailyLimit() {
+    if (!IS_TOP) return false;
+    if (dailyLimitPaused && !running) return true;
+    if (!findDailyLimitPrompt()) return false;
+    const wasRunning = running;
+    const host = document.getElementById('jxauto-panel-host');
+    if (host) { try { host.setAttribute('data-daily-limit', '1'); } catch (e) {} }
+    lsSet(STORE.dailyLimitDate, todayKey());
+    running = false;
+    lsSet(STORE.running, '0');
+    lsSet(STORE.pausedHref, location.href);
+    lsSet(STORE.autoNav, '');
+    clock.phase = '';
+    clock.active = false;
+    clock.tries = 0;
+    clock.missingSince = 0;
+    try {
+      const v = getVideo();
+      if (v && !v.paused) v.pause();
+    } catch (e) {}
+    dailyLimitPaused = true;
+    renderPanelState();
+    if (!dailyLimitLogged || wasRunning) {
+      dailyLimitLogged = true;
+      log('今日学习已满6小时');
+    }
+    return true;
   }
 
   function handleClock() {
@@ -1208,7 +1276,8 @@
 
     if (newType === 'video') {
       const pausedHereNow = lsGet(STORE.pausedHref) === location.href;
-      if (!pausedHereNow) {
+      const limitTodayNow = lsGet(STORE.dailyLimitDate) === todayKey();
+      if (!pausedHereNow && !limitTodayNow) {
         const wasRunning = running;
         running = true;
         lsSet(STORE.running, '1');
@@ -1271,6 +1340,7 @@
         updateCourseUI();
       }
 
+      if (checkDailyLimit()) return;
       handleClock();
       if (!running) return;
 
@@ -1294,7 +1364,9 @@
         const now = Date.now();
         if (now - moLast < 500) return;
         moLast = now;
-        try { handleClock(); } catch (e) {}
+        try {
+          if (!checkDailyLimit()) handleClock();
+        } catch (e) {}
       });
       mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     } catch (e) {}
@@ -1306,7 +1378,7 @@
     if (IS_TOP) {
       if (isVideoPage()) {
         if (running) log('已进入视频学习页，脚本自动开始运行（桌面版会自动关闭多余标签页）');
-        else {
+        else if (lsGet(STORE.dailyLimitDate) !== todayKey()) {
           log('已进入视频学习页（当前为手动暂停状态）');
           logPausedHint();
         }
